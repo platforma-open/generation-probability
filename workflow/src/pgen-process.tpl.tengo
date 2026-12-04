@@ -32,8 +32,8 @@ self.body(func(args) {
 	cmd = cmd.arg("--workers").argExpr("{system.cpu}")
 
 	// Resources scale with input parquet size (bytes track clonotype count): CPU ~ 1 core/MiB
-	// clamped [2, 16]; RAM ~ 4x input (decompressed strings + ~130 MB/worker) clamped [4, 32]
-	// GiB. Static fallbacks cover backends that can't evaluate formulas.
+	// clamped [2, 16]; RAM ~ 4x input (decompressed strings + ~130 MB/worker), at least 4 GiB.
+	// Static fallbacks cover backends that can't evaluate formulas.
 	run := cmd.
 		saveFile("result.parquet").
 		saveStderrStream().
@@ -41,7 +41,7 @@ self.body(func(args) {
 			queue: "heavy",
 			onCPU: {
 				cpu: f.size("input").dividedBy(f.mib(1)).between(2, 16).staticFallback(8),
-				ram: f.size("input").times(4).between(f.gib(4), f.gib(32)).staticFallback(f.gib(8))
+				ram: f.size("input").times(4).atLeast(f.gib(4)).staticFallback(f.gib(8))
 			}
 		}).
 		run()
