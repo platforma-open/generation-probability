@@ -14,7 +14,7 @@ self.body(func(inputs) {
 
 	// The same shape score.tpl.tengo builds for the scorer.
 	scorerInput := func(filterColumn) {
-		ptWf := pt.workflow().mem("1GiB").cpu(1)
+		ptWf := pt.workflow().name("build-scorer-input").mem("1GiB").cpu(1)
 		entries := [pt.p.column("cdr3_H", col("cdr3")), pt.p.column("chain_H", col("chain"))]
 		frameInput := subset.restrictToSubset(pt.p.full(entries...), filterColumn)
 		ptWf.frame(frameInput).

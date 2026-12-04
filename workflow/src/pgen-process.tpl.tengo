@@ -16,6 +16,7 @@ self.body(func(args) {
 	units := params.units
 
 	cmd := exec.builder().
+		name("compute-pgen").
 		software(pgenSw).
 		addFile("input.parquet", args.inputTable, { tag: "input" }).
 		arg("--input").arg("input.parquet").
