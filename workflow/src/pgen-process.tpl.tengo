@@ -44,6 +44,7 @@ self.body(func(args) {
 				ram: f.size("input").times(4).atLeast(f.gib(4)).staticFallback(f.gib(8))
 			}
 		}).
+		oomRetry().
 		run()
 
 	resultTable := run.getFile("result.parquet")
