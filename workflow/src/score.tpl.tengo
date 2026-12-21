@@ -5,6 +5,7 @@ assets := import("@platforma-sdk/workflow-tengo:assets")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
 subset := import(":subset")
 pBundle := import("@platforma-sdk/workflow-tengo:pframes.bundle")
+feats := import("@platforma-sdk/workflow-tengo:feats")
 pt := import("@platforma-sdk/workflow-tengo:pt")
 ll := import("@platforma-sdk/workflow-tengo:ll")
 json := import("json")
@@ -281,8 +282,10 @@ self.body(func(args) {
 	// The columns are named here rather than via frameFromColumnBundle: that helper decodes
 	// each pool key as JSON, and an addMulti result is keyed "<resultKey>.<canonical ref>"
 	// (pframes/bundle.lib.tengo:399), which is not JSON — it fails inside the helper.
-	// RAM: 4 GiB + 9x input size, 2x measured need
 	ptWf := pt.workflow().memSlope(9).cpu(1)
+	if !feats.hasBlobSize {
+		ptWf.mem("4GiB")
+	}
 
 	entries := []
 	selects := [pt.sc.axis(keySpec).alias("clonotypeKey")]
