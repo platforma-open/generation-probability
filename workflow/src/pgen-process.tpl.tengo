@@ -3,7 +3,7 @@ exec := import("@platforma-sdk/workflow-tengo:exec")
 execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 feats := import("@platforma-sdk/workflow-tengo:feats")
-f := import("@platforma-sdk/workflow-tengo:exec.formula")
+resources := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
 subset := import(":subset")
@@ -34,18 +34,12 @@ self.body(func(args) {
 	}
 	cmd = cmd.arg("--workers").argExpr("{system.cpu}")
 
-	// Resources scale with input parquet size (bytes track clonotype count): CPU ~ 1 core/MiB
-	// clamped [2, 16]. Request at least 8 GiB to cover worker memory even for small inputs.
-	// Static fallbacks cover backends that can't evaluate formulas.
 	cmd = cmd.
 		saveFile("result.parquet").
 		saveStderrStream().
 		resources({
 			queue: execConstants.HEAVY_QUEUE,
-			onCPU: {
-				cpu: f.size("input").dividedBy(f.mib(1)).between(2, 16).staticFallback(8),
-				ram: f.size("input").times(4).atLeast(f.gib(8)).staticFallback(f.gib(8))
-			}
+			onCPU: resources.scoring()
 		})
 	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
 		cmd.oomRetry()

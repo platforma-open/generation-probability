@@ -1,0 +1,21 @@
+units := import("@platforma-sdk/workflow-tengo:units")
+test := import("@platforma-sdk/workflow-tengo:test")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+resources := import(":resources")
+
+TestScoringResources := func() {
+	req := resources.scoring()
+	files := ["input.parquet"]
+	eval := func(node, bytes) {
+		ast := f.resolveAst(node, { input: files }, files)
+		return f.evaluateResource(ast, { size: func(files) { return bytes } }, "test")
+	}
+
+	test.isEqual(16, eval(req.cpu, 16 * units.MiB))
+	test.isEqual(8 * units.GiB, eval(req.ram, 16 * units.MiB))
+	test.isEqual(8 * units.GiB, eval(req.ram, 2 * units.GiB))
+	test.isEqual(8 * units.GiB + 4, eval(req.ram, 2 * units.GiB + 1))
+	test.isEqual(36 * units.GiB, eval(req.ram, 9 * units.GiB))
+	test.isEqual(8 * units.GiB, f.fallbackOf(req.ram))
+	test.isEqual(8, f.fallbackOf(req.cpu))
+}

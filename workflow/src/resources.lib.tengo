@@ -1,0 +1,12 @@
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+
+// Workers can reach 16 on small inputs, so reserve at least 8 GiB for scoring.
+scoring := func() {
+	size := f.size("input")
+	return {
+		cpu: size.dividedBy(f.mib(1)).between(2, 16).staticFallback(8),
+		ram: size.times(4).atLeast(f.gib(8)).staticFallback(f.gib(8))
+	}
+}
+
+export { scoring: scoring }
