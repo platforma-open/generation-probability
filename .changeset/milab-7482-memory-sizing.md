@@ -6,4 +6,4 @@
 "@platforma-open/milaboratories.generation-probability.kind": patch
 ---
 
-The scoring pipeline sizes memory from the input and removes the 32 GiB cap on scoring. On supported queues, the scoring job can retry twice after an out-of-memory failure, doubling memory each time.
+The scoring pipeline sizes memory from the input. OLGA scoring now requests at least 8 GiB and no longer caps the request at 32 GiB. On supported queues, the scoring job can retry twice after an out-of-memory failure, doubling memory each time.
