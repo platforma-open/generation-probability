@@ -1,6 +1,7 @@
 f := import("@platforma-sdk/workflow-tengo:exec.formula")
 
 // Workers can reach 16 on small inputs, so reserve at least 8 GiB for scoring.
+// Backends without resource formulas keep the previous 8 CPUs and 8 GiB.
 scoring := func() {
 	size := f.size("input")
 	return {

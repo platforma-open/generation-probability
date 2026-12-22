@@ -98,6 +98,8 @@ self.body(func(args) {
 	}
 
 	importOpts := { splitDataAndSpec: true, cpu: 1 }
+	// Older backends cannot determine input size.
+	// Preserve the previous 4 GiB allocation on those backends.
 	if !feats.hasBlobSize {
 		importOpts.mem = "4GiB"
 	}

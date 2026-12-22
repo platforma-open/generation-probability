@@ -283,6 +283,8 @@ self.body(func(args) {
 	// each pool key as JSON, and an addMulti result is keyed "<resultKey>.<canonical ref>"
 	// (pframes/bundle.lib.tengo:399), which is not JSON — it fails inside the helper.
 	ptWf := pt.workflow().memSlope(9).cpu(1)
+	// Older backends cannot determine input size.
+	// Preserve the previous 4 GiB allocation on those backends.
 	if !feats.hasBlobSize {
 		ptWf.mem("4GiB")
 	}
