@@ -1,7 +1,6 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
-execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 feats := import("@platforma-sdk/workflow-tengo:feats")
 resources := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
@@ -20,7 +19,6 @@ self.body(func(args) {
 
 	cmd := exec.builder().
 		software(pgenSw).
-		addFile("input.parquet", args.inputTable, { tag: "input" }).
 		arg("--input").arg("input.parquet").
 		arg("--output").arg("result.parquet").
 		arg("--species").arg(params.species).
@@ -34,18 +32,8 @@ self.body(func(args) {
 	}
 	cmd = cmd.arg("--workers").argExpr("{system.cpu}")
 
-	cmd = cmd.
-		saveFile("result.parquet").
-		saveStderrStream().
-		resources({
-			queue: execConstants.HEAVY_QUEUE,
-			onCPU: resources.scoring()
-		})
-	// Without OOM reporting, oomRetry() starts with the largest retry
-	// allocation. Keep the original request on unsupported queues.
-	if execLimits.oomFallbacksSupported(execConstants.HEAVY_QUEUE) {
-		cmd.oomRetry()
-	}
+	cmd.saveFile("result.parquet").saveStderrStream()
+	resources.configureScorer(cmd, args.inputTable, execLimits.oomFallbacksSupported)
 	run := cmd.run()
 
 	resultTable := run.getFile("result.parquet")
@@ -97,18 +85,12 @@ self.body(func(args) {
 		orderedIds += [pgenId, negId]
 	}
 
-	importOpts := { splitDataAndSpec: true, cpu: 1 }
-	// Older backends cannot determine input size.
-	// Preserve the previous 4 GiB allocation on those backends.
-	if !feats.hasBlobSize {
-		importOpts.mem = "4GiB"
-	}
 	imported := xsv.importFile(resultTable, "parquet", {
 		axes: [{ column: "clonotypeKey", spec: params.keySpec }],
 		columns: columnSpecs,
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, importOpts)
+	}, resources.resultImport(feats.hasBlobSize))
 
 	outputBuilder := pframes.pFrameBuilder()
 	exportBuilder := pframes.pFrameBuilder()

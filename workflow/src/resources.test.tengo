@@ -3,11 +3,41 @@ test := import("@platforma-sdk/workflow-tengo:test")
 f := import("@platforma-sdk/workflow-tengo:exec.formula")
 resources := import(":resources")
 
+pt := import("@platforma-sdk/workflow-tengo:pt")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
+ll := import("@platforma-sdk/workflow-tengo:ll")
+
 TestScoringResources := func() {
-	req := resources.scoring()
-	files := ["input.parquet"]
+	cmd := exec.builder().cmd("score").saveFile("result.parquet")
+	file := ll.toStrict({ _type: "field" })
+	files := []
+	tags := {}
+	req := undefined
+	addFile := cmd.addFile
+	apply := cmd.resources
+	cmd.addFile = func(name, input, opts) {
+		files = append(files, name)
+		tags[opts.tag] = [name]
+		return addFile(name, input, opts)
+	}
+	cmd.resources = func(spec) {
+		req = spec.onCPU
+		test.isEqual(execConstants.HEAVY_QUEUE, spec.queue)
+		return apply(spec)
+	}
+	resources.configureScorer(cmd, file, func(queue) {
+		test.isEqual(execConstants.HEAVY_QUEUE, queue)
+		return true
+	})
+	test.isEqual(["input.parquet"], files)
+	test.isEqual("oomRetry1", cmd._fallbackEntries().OOM[0].name)
+	legacy := exec.builder().cmd("score").saveFile("result.parquet")
+	resources.configureScorer(legacy, file, func(queue) { return false })
+	test.isTrue(is_undefined(legacy._fallbackEntries()))
+
 	eval := func(node, bytes) {
-		ast := f.resolveAst(node, { input: files }, files)
+		ast := f.resolveAst(node, tags, files)
 		return f.evaluateResource(ast, { size: func(files) { return bytes } }, "test")
 	}
 
@@ -18,4 +48,21 @@ TestScoringResources := func() {
 	test.isEqual(36 * units.GiB, eval(req.ram, 9 * units.GiB))
 	test.isEqual(8 * units.GiB, f.fallbackOf(req.ram))
 	test.isEqual(8, f.fallbackOf(req.cpu))
+}
+
+TestTableSizing := func() {
+	for supported in [true, false] {
+		wf := pt.workflow()
+		slope := wf.memSlope
+		mem := wf.mem
+		calls := {}
+		wf.memSlope = func(n) { calls.slope = n; return slope(n) }
+		wf.mem = func(n) { calls.mem = n; return mem(n) }
+		resources.sizeInput(wf, supported)
+		test.isEqual(supported ? { slope: 9 } : { mem: "4GiB" }, calls)
+		opts := resources.resultImport(supported)
+		test.isTrue(opts.splitDataAndSpec)
+		test.isEqual(1, opts.cpu)
+		test.isEqual(supported ? undefined : "4GiB", opts.mem)
+	}
 }
