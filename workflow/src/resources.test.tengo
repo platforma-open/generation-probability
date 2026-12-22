@@ -1,6 +1,7 @@
 units := import("@platforma-sdk/workflow-tengo:units")
 test := import("@platforma-sdk/workflow-tengo:test")
 f := import("@platforma-sdk/workflow-tengo:exec.formula")
+fallback := import("@platforma-sdk/workflow-tengo:exec.fallback")
 resources := import(":resources")
 
 pt := import("@platforma-sdk/workflow-tengo:pt")
@@ -31,7 +32,12 @@ TestScoringResources := func() {
 		return true
 	})
 	test.isEqual(["input.parquet"], files)
-	test.isEqual("oomRetry1", cmd._fallbackEntries().OOM[0].name)
+	// The builder exposes the fallback RAM for formula-backed requests.
+	for gib in [16, 32] {
+		cmd = cmd._fallbackEntries().OOM[0].builder
+		test.isEqual(gib * units.GiB, fallback.ramBytes(cmd._ramRequest()))
+	}
+	test.isTrue(is_undefined(cmd._fallbackEntries()), "stop after two retries")
 	legacy := exec.builder().cmd("score").saveFile("result.parquet")
 	resources.configureScorer(legacy, file, func(queue) { return false })
 	test.isTrue(is_undefined(legacy._fallbackEntries()))
