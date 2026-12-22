@@ -49,9 +49,13 @@ TestScoringResources := func() {
 
 	test.isEqual(16, eval(req.cpu, 16 * units.MiB))
 	test.isEqual(8 * units.GiB, eval(req.ram, 16 * units.MiB))
-	test.isEqual(8 * units.GiB, eval(req.ram, 2 * units.GiB))
-	test.isEqual(8 * units.GiB + 4, eval(req.ram, 2 * units.GiB + 1))
-	test.isEqual(36 * units.GiB, eval(req.ram, 9 * units.GiB))
+	// First byte above the 8 GiB floor and the large benchmark sizes.
+	boundary := 4 * units.GiB / 19
+	test.isEqual(8 * units.GiB, eval(req.ram, boundary))
+	test.isEqual(4 * units.GiB + 19 * (boundary + 1), eval(req.ram, boundary + 1))
+	test.isTrue(eval(req.ram, 952 * units.MiB) >= 2 * 10896 * units.MiB)
+	test.isTrue(eval(req.ram, 1106 * units.MiB) >= 2 * 8121 * units.MiB)
+	test.isEqual(42 * units.GiB, eval(req.ram, 2 * units.GiB))
 	test.isEqual(8 * units.GiB, f.fallbackOf(req.ram))
 	test.isEqual(8, f.fallbackOf(req.cpu))
 }
