@@ -1,0 +1,45 @@
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+
+// Workers can reach 16 on small inputs, so reserve at least 8 GiB for scoring.
+// Backends without resource formulas keep the previous 8 CPUs and 8 GiB.
+scoring := func() {
+	size := f.size("input")
+	return {
+		cpu: size.dividedBy(f.mib(1)).between(2, 16).staticFallback(8),
+		ram: size.times(19).plus(f.gib(4)).atLeast(f.gib(8)).staticFallback(f.gib(8))
+	}
+}
+
+configureScorer := func(cmd, inputTable, supportsOom) {
+	queue := execConstants.HEAVY_QUEUE
+	cmd.addFile("input.parquet", inputTable, { tag: "input" }).
+		resources({ queue: queue, onCPU: scoring() })
+	// Without OOM reporting, oomRetry() starts with the largest retry
+	// allocation. Keep the original request on unsupported queues.
+	if supportsOom(queue) {
+		cmd.oomRetry()
+	}
+}
+
+sizeInput := func(wf, hasBlobSize) {
+	// Older backends cannot determine input size.
+	// Preserve the previous 4 GiB allocation on those backends.
+	if hasBlobSize {
+		wf.memSlope(9)
+	} else {
+		wf.mem("4GiB")
+	}
+}
+
+resultImport := func(hasBlobSize) {
+	opts := { splitDataAndSpec: true, cpu: 1 }
+	// Older backends cannot determine input size.
+	// Preserve the previous 4 GiB allocation on those backends.
+	if !hasBlobSize {
+		opts.mem = "4GiB"
+	}
+	return opts
+}
+
+export { configureScorer: configureScorer, sizeInput: sizeInput, resultImport: resultImport }

@@ -1,6 +1,8 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
-f := import("@platforma-sdk/workflow-tengo:exec.formula")
+execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
+feats := import("@platforma-sdk/workflow-tengo:feats")
+resources := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
 subset := import(":subset")
@@ -17,7 +19,6 @@ self.body(func(args) {
 
 	cmd := exec.builder().
 		software(pgenSw).
-		addFile("input.parquet", args.inputTable, { tag: "input" }).
 		arg("--input").arg("input.parquet").
 		arg("--output").arg("result.parquet").
 		arg("--species").arg(params.species).
@@ -31,20 +32,9 @@ self.body(func(args) {
 	}
 	cmd = cmd.arg("--workers").argExpr("{system.cpu}")
 
-	// Resources scale with input parquet size (bytes track clonotype count): CPU ~ 1 core/MiB
-	// clamped [2, 16]; RAM ~ 4x input (decompressed strings + ~130 MB/worker) clamped [4, 32]
-	// GiB. Static fallbacks cover backends that can't evaluate formulas.
-	run := cmd.
-		saveFile("result.parquet").
-		saveStderrStream().
-		resources({
-			queue: "heavy",
-			onCPU: {
-				cpu: f.size("input").dividedBy(f.mib(1)).between(2, 16).staticFallback(8),
-				ram: f.size("input").times(4).between(f.gib(4), f.gib(32)).staticFallback(f.gib(8))
-			}
-		}).
-		run()
+	cmd.saveFile("result.parquet").saveStderrStream()
+	resources.configureScorer(cmd, args.inputTable, execLimits.oomFallbacksSupported)
+	run := cmd.run()
 
 	resultTable := run.getFile("result.parquet")
 
@@ -100,7 +90,7 @@ self.body(func(args) {
 		columns: columnSpecs,
 		storageFormat: "Parquet",
 		partitionKeyLength: 0
-	}, { splitDataAndSpec: true, cpu: 1, mem: "4GiB" })
+	}, resources.resultImport(feats.hasBlobSize))
 
 	outputBuilder := pframes.pFrameBuilder()
 	exportBuilder := pframes.pFrameBuilder()

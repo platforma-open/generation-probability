@@ -1,0 +1,78 @@
+units := import("@platforma-sdk/workflow-tengo:units")
+test := import("@platforma-sdk/workflow-tengo:test")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+fallback := import("@platforma-sdk/workflow-tengo:exec.fallback")
+resources := import(":resources")
+
+pt := import("@platforma-sdk/workflow-tengo:pt")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
+ll := import("@platforma-sdk/workflow-tengo:ll")
+
+TestScoringResources := func() {
+	cmd := exec.builder().cmd("score").saveFile("result.parquet")
+	file := ll.toStrict({ _type: "field" })
+	files := []
+	tags := {}
+	req := undefined
+	addFile := cmd.addFile
+	apply := cmd.resources
+	cmd.addFile = func(name, input, opts) {
+		files = append(files, name)
+		tags[opts.tag] = [name]
+		return addFile(name, input, opts)
+	}
+	cmd.resources = func(spec) {
+		req = spec.onCPU
+		test.isEqual(execConstants.HEAVY_QUEUE, spec.queue)
+		return apply(spec)
+	}
+	resources.configureScorer(cmd, file, func(queue) {
+		test.isEqual(execConstants.HEAVY_QUEUE, queue)
+		return true
+	})
+	test.isEqual(["input.parquet"], files)
+	// The builder exposes the fallback RAM for formula-backed requests.
+	for gib in [16, 32] {
+		cmd = cmd._fallbackEntries().OOM[0].builder
+		test.isEqual(gib * units.GiB, fallback.ramBytes(cmd._ramRequest()))
+	}
+	test.isTrue(is_undefined(cmd._fallbackEntries()), "stop after two retries")
+	legacy := exec.builder().cmd("score").saveFile("result.parquet")
+	resources.configureScorer(legacy, file, func(queue) { return false })
+	test.isTrue(is_undefined(legacy._fallbackEntries()))
+
+	eval := func(node, bytes) {
+		ast := f.resolveAst(node, tags, files)
+		return f.evaluateResource(ast, { size: func(files) { return bytes } }, "test")
+	}
+
+	test.isEqual(16, eval(req.cpu, 16 * units.MiB))
+	test.isEqual(8 * units.GiB, eval(req.ram, 16 * units.MiB))
+	// First byte above the 8 GiB floor and the large benchmark sizes.
+	boundary := 4 * units.GiB / 19
+	test.isEqual(8 * units.GiB, eval(req.ram, boundary))
+	test.isEqual(4 * units.GiB + 19 * (boundary + 1), eval(req.ram, boundary + 1))
+	test.isTrue(eval(req.ram, 952 * units.MiB) >= 2 * 10896 * units.MiB)
+	test.isTrue(eval(req.ram, 1106 * units.MiB) >= 2 * 8121 * units.MiB)
+	test.isEqual(42 * units.GiB, eval(req.ram, 2 * units.GiB))
+	test.isEqual(8 * units.GiB, f.fallbackOf(req.ram))
+	test.isEqual(8, f.fallbackOf(req.cpu))
+}
+
+TestTableSizing := func() {
+	for supported in [true, false] {
+		wf := pt.workflow()
+		slope := wf.memSlope
+		mem := wf.mem
+		calls := {}
+		wf.memSlope = func(n) { calls.slope = n; return slope(n) }
+		wf.mem = func(n) { calls.mem = n; return mem(n) }
+		resources.sizeInput(wf, supported)
+		test.isEqual(supported ? { slope: 9 } : { mem: "4GiB" }, calls)
+		opts := resources.resultImport(supported)
+		test.isTrue(opts.splitDataAndSpec)
+		test.isEqual(1, opts.cpu)
+		test.isEqual(supported ? undefined : "4GiB", opts.mem)
+	}
+}
